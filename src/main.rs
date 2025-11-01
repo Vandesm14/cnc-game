@@ -1,6 +1,7 @@
-use std::{f32::consts::FRAC_PI_2, ops::Range};
+use std::{f32::consts::FRAC_PI_2, fs, ops::Range};
 
 use bevy::{
+  color::palettes::css,
   input::mouse::{AccumulatedMouseMotion, MouseButtonInput},
   prelude::*,
 };
@@ -65,23 +66,30 @@ fn setup(
   ));
 
   // Create two shapes:
-  let cube = csgrs::mesh::Mesh::<()>::cube(2.0, None); // 2×2×2 cube at origin, no metadata
+  let cube = csgrs::mesh::Mesh::<()>::cuboid(2.0, 5.0, 2.0, None); // 2×2×2 cube at origin, no metadata
   let sphere = csgrs::mesh::Mesh::<()>::sphere(1.0, 16, 8, None); // sphere of radius=1 at origin, no metadata
 
   // Difference one from the other:
   let difference_result = cube.difference(&sphere);
 
-  let obj = difference_result.to_bevy_mesh();
+  let mesh = difference_result.to_bevy_mesh();
+  let center = difference_result.bounding_box().center();
 
   commands.spawn((
-    Mesh3d(meshes.add(obj)),
+    Mesh3d(meshes.add(mesh)),
     MeshMaterial3d(materials.add(Color::WHITE)),
-    Transform::default().with_rotation(Quat::from_euler(
-      EulerRot::YXZ,
-      180.0_f32.to_radians(),
-      180.0_f32.to_radians(),
-      0.0,
-    )),
+    Transform::default()
+      .with_rotation(Quat::from_euler(
+        EulerRot::YXZ,
+        180.0_f32.to_radians(),
+        180.0_f32.to_radians(),
+        0.0,
+      ))
+      .with_translation(Vec3::new(
+        center.x as f32,
+        center.y as f32,
+        -center.z as f32,
+      )),
   ));
 }
 
