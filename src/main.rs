@@ -2,7 +2,7 @@ use std::{f32::consts::FRAC_PI_2, fs, ops::Range};
 
 use bevy::{
   color::palettes::css,
-  input::mouse::{AccumulatedMouseMotion, MouseButtonInput},
+  input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
   prelude::*,
 };
 use csgrs::traits::CSG;
@@ -53,10 +53,19 @@ fn setup(
   commands.spawn((
     PointLight {
       shadows_enabled: true,
-      intensity: 2_000_000.0,
+      intensity: 1_000_000.0,
       ..default()
     },
     Transform::from_xyz(4.0, 8.0, 4.0),
+  ));
+  ambient_light.brightness = 100.0;
+  commands.spawn((
+    PointLight {
+      shadows_enabled: true,
+      intensity: 2_000_000.0,
+      ..default()
+    },
+    Transform::from_xyz(0.0, 8.0, 0.0),
   ));
 
   commands.spawn((
@@ -65,19 +74,32 @@ fn setup(
     Transform::from_xyz(5.0, 5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
   ));
 
+  let mut cut_head = csgrs::mesh::Mesh::<()>::cylinder(0.1, 0.2, 16, None)
+    .translate(0.0, 1.0, 0.0);
+
   // Create two shapes:
   let cube = csgrs::mesh::Mesh::<()>::cuboid(2.0, 5.0, 2.0, None); // 2×2×2 cube at origin, no metadata
-  let sphere = csgrs::mesh::Mesh::<()>::sphere(1.0, 16, 8, None); // sphere of radius=1 at origin, no metadata
+  let mut result = cube;
 
-  // Difference one from the other:
-  let difference_result = cube.difference(&sphere);
+  for _ in 0..5 {
+    cut_head = cut_head.translate(0.0, 0.0, -0.1);
+    for i in 0..21 {
+      let x = i as f64 * 0.1;
+      let cut = cut_head.translate(x, 0.0, 0.0).rotate(90.0, 0.0, 0.0);
+      result = result.difference(&cut);
+    }
+  }
 
-  let mesh = difference_result.to_bevy_mesh();
-  let center = difference_result.bounding_box().center();
+  result.renormalize();
+
+  fs::write("out.obj", result.to_obj("object"));
+
+  let mesh = result.to_bevy_mesh();
+  let center = result.bounding_box().center();
 
   commands.spawn((
     Mesh3d(meshes.add(mesh)),
-    MeshMaterial3d(materials.add(Color::WHITE)),
+    MeshMaterial3d(materials.add(Color::from(css::RED))),
     Transform::default()
       .with_rotation(Quat::from_euler(
         EulerRot::YXZ,
@@ -95,10 +117,16 @@ fn setup(
 
 fn orbit(
   mut camera: Single<&mut Transform, With<Camera>>,
-  camera_settings: Res<CameraSettings>,
+  mut camera_settings: ResMut<CameraSettings>,
   mouse_motion: Res<AccumulatedMouseMotion>,
   mouse_buttons: Res<ButtonInput<MouseButton>>,
+  mouse_scroll: Res<AccumulatedMouseScroll>,
+  time: Res<Time>,
 ) {
+  let zoom_delta = mouse_scroll.delta;
+  camera_settings.orbit_distance *=
+    1.0 - time.delta_secs() * zoom_delta.y * 15.0;
+
   if mouse_buttons.pressed(MouseButton::Left) {
     let delta = mouse_motion.delta;
 
@@ -121,8 +149,9 @@ fn orbit(
 
     // Adjust the translation to maintain the correct orientation toward the orbit target.
     // In our example it's a static target, but this could easily be customized.
-    let target = Vec3::ZERO;
-    camera.translation =
-      target - camera.forward() * camera_settings.orbit_distance;
   }
+
+  let target = Vec3::ZERO;
+  camera.translation =
+    target - camera.forward() * camera_settings.orbit_distance;
 }
