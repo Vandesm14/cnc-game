@@ -5,9 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy = { version = "0.17.1", features = ["dynamic_linking"] }
-bevy_obj = "0.17.1"
-bevy_stl = "0.16.0"
-csgrs = "0.20.1"
+csgrs = { path = "vendor/csgrs", features = ["bevymesh"] }
 
 # Enable a small amount of optimization in the dev profile.
 [profile.dev]
