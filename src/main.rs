@@ -1,4 +1,4 @@
-use bevy::math::Vec3;
+use bevy::{dev_tools::fps_overlay::FpsOverlayPlugin, math::Vec3};
 use cnc_game::part::Part;
 
 use std::{f32::consts::FRAC_PI_2, ops::Range};
@@ -44,6 +44,7 @@ fn main() {
     //   global: true,
     //   default_color: Color::WHITE,
     // })
+    .add_plugins(FpsOverlayPlugin::default())
     .add_systems(Startup, setup)
     .add_systems(Update, orbit)
     .run();

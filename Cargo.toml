@@ -20,6 +20,7 @@ features = [
   "bevy_camera",
   "bevy_color",
   "bevy_core_pipeline",
+  "bevy_dev_tools",
   # "bevy_gilrs",
   # "bevy_gizmos",
   # "bevy_gltf",
