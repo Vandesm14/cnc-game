@@ -1,5 +1,6 @@
 use bevy::math::{IVec3, UVec3, Vec3};
 use bit_vec::BitVec;
+use std::collections::HashMap;
 
 pub struct Part {
   dimensions: UVec3,
@@ -124,98 +125,106 @@ impl Part {
       }
     }
 
+    // Step 2: Merge lines into planes along the Z axis
+    // Group lines by (y, x_pos, x_size) - lines with the same key can potentially merge
+    let mut line_groups: HashMap<(u32, u32, u32), Vec<u32>> = HashMap::new();
+    for (origin, size) in &lines {
+      let key = (origin.y.to_bits(), origin.x.to_bits(), size.x.to_bits());
+      let z = origin.z.to_bits();
+      line_groups.entry(key).or_default().push(z);
+    }
+
     let mut planes = Vec::new();
+    for ((y_bits, x_pos_bits, x_size_bits), mut z_values) in line_groups {
+      let y = f32::from_bits(y_bits);
+      let x_pos = f32::from_bits(x_pos_bits);
+      let x_size = f32::from_bits(x_size_bits);
 
-    // For each Y level, merge lines along the Z axis
-    for y in 0..=self.dimensions.y {
-      // Group lines by their X extent (position and size)
-      // We'll process each unique X configuration separately
-      let mut x_configs: Vec<(f32, f32)> = lines
-        .iter()
-        .filter(|(origin, _)| origin.y == y as f32)
-        .map(|(origin, size)| (origin.x, size.x))
-        .collect();
-      x_configs.sort_by(|a, b| a.partial_cmp(b).unwrap());
-      x_configs.dedup();
+      // Sort Z values to process in order
+      z_values.sort_unstable();
 
-      // For each unique X configuration, do RLE along Z
-      for (x_pos, x_size) in x_configs {
-        let mut last = false;
-        let mut last_pos = Vec3::default();
+      // RLE along Z: merge consecutive Z values
+      let mut i = 0;
+      while i < z_values.len() {
+        let start_z = f32::from_bits(z_values[i]);
+        let mut end_z = start_z;
 
-        for z in 0..=self.dimensions.z {
-          // Check if a line exists at this Z level with the same X config
-          let line_exists = lines.iter().any(|(origin, size)| {
-            origin.y == y as f32
-              && origin.z == z as f32
-              && origin.x == x_pos
-              && size.x == x_size
-          });
-
-          if !last && line_exists {
-            // Start of a run
-            last = line_exists;
-            last_pos = Vec3::new(x_pos, y as f32, z as f32);
-          } else if !line_exists && last {
-            // End of a run - create a plane
-            let start = last_pos;
-            let end = Vec3::new(x_pos, y as f32, z as f32);
-
-            let distance = end - start;
-            let origin = start + distance * 0.5;
-            let size = Vec3::new(x_size, 1.0, distance.z);
-            planes.push((origin, size));
-
-            last = line_exists;
-            last_pos = Vec3::new(x_pos, y as f32, z as f32);
+        // Find consecutive Z values (incrementing by 1.0)
+        while i + 1 < z_values.len() {
+          let next_z = f32::from_bits(z_values[i + 1]);
+          if next_z == end_z + 1.0 {
+            end_z = next_z;
+            i += 1;
+          } else {
+            break;
           }
         }
+
+        // Create a plane from start_z to end_z + 1
+        let plane_start = Vec3::new(x_pos, y, start_z);
+        let plane_end = Vec3::new(x_pos, y, end_z + 1.0);
+        let distance = plane_end - plane_start;
+        let origin = plane_start + distance * 0.5;
+        let size = Vec3::new(x_size, 1.0, distance.z);
+        planes.push((origin, size));
+
+        i += 1;
       }
     }
 
-    // Final step: merge planes along the Y axis
+    // Step 3: Merge planes into volumes along the Y axis
+    // Group planes by (x_pos, x_size, z_pos, z_size) - planes with the same key can potentially merge
+    let mut plane_groups: HashMap<(u32, u32, u32, u32), Vec<u32>> =
+      HashMap::new();
+    for (origin, size) in &planes {
+      let key = (
+        origin.x.to_bits(),
+        size.x.to_bits(),
+        origin.z.to_bits(),
+        size.z.to_bits(),
+      );
+      let y = origin.y.to_bits();
+      plane_groups.entry(key).or_default().push(y);
+    }
+
     let mut volumes = Vec::new();
+    for ((x_pos_bits, x_size_bits, z_pos_bits, z_size_bits), mut y_values) in
+      plane_groups
+    {
+      let x_pos = f32::from_bits(x_pos_bits);
+      let x_size = f32::from_bits(x_size_bits);
+      let z_pos = f32::from_bits(z_pos_bits);
+      let z_size = f32::from_bits(z_size_bits);
 
-    // Group planes by their X and Z extent (position and size)
-    let mut xz_configs: Vec<(f32, f32, f32, f32)> = planes
-      .iter()
-      .map(|(origin, size)| (origin.x, size.x, origin.z, size.z))
-      .collect();
-    xz_configs.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    xz_configs.dedup();
+      // Sort Y values to process in order
+      y_values.sort_unstable();
 
-    // For each unique X-Z configuration, do RLE along Y
-    for (x_pos, x_size, z_pos, z_size) in xz_configs {
-      let mut last = false;
-      let mut last_pos = Vec3::default();
+      // RLE along Y: merge consecutive Y values
+      let mut i = 0;
+      while i < y_values.len() {
+        let start_y = f32::from_bits(y_values[i]);
+        let mut end_y = start_y;
 
-      for y in 0..=self.dimensions.y {
-        // Check if a plane exists at this Y level with the same X-Z config
-        let plane_exists = planes.iter().any(|(origin, size)| {
-          origin.x == x_pos
-            && size.x == x_size
-            && origin.z == z_pos
-            && size.z == z_size
-            && origin.y == y as f32
-        });
-
-        if !last && plane_exists {
-          // Start of a run
-          last = plane_exists;
-          last_pos = Vec3::new(x_pos, y as f32, z_pos);
-        } else if !plane_exists && last {
-          // End of a run - create a volume
-          let start = last_pos;
-          let end = Vec3::new(x_pos, y as f32, z_pos);
-
-          let distance = end - start;
-          let origin = start + distance * 0.5;
-          let size = Vec3::new(x_size, distance.y, z_size);
-          volumes.push((origin, size));
-
-          last = plane_exists;
-          last_pos = Vec3::new(x_pos, y as f32, z_pos);
+        // Find consecutive Y values (incrementing by 1.0)
+        while i + 1 < y_values.len() {
+          let next_y = f32::from_bits(y_values[i + 1]);
+          if next_y == end_y + 1.0 {
+            end_y = next_y;
+            i += 1;
+          } else {
+            break;
+          }
         }
+
+        // Create a volume from start_y to end_y + 1
+        let volume_start = Vec3::new(x_pos, start_y, z_pos);
+        let volume_end = Vec3::new(x_pos, end_y + 1.0, z_pos);
+        let distance = volume_end - volume_start;
+        let origin = volume_start + distance * 0.5;
+        let size = Vec3::new(x_size, distance.y, z_size);
+        volumes.push((origin, size));
+
+        i += 1;
       }
     }
 
