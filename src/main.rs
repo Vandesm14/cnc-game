@@ -1,3 +1,6 @@
+use bevy::math::Vec3;
+use cnc_game::part::Part;
+
 use std::{f32::consts::FRAC_PI_2, fs, ops::Range};
 
 use bevy::{
@@ -5,7 +8,6 @@ use bevy::{
   input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
   prelude::*,
 };
-use csgrs::traits::CSG;
 
 #[derive(Debug, Resource)]
 struct CameraSettings {
@@ -71,48 +73,30 @@ fn setup(
   commands.spawn((
     Name::new("Camera"),
     Camera3d::default(),
-    Transform::from_xyz(5.0, 5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
+    Transform::from_xyz(0.0, 5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
   ));
 
-  let mut cut_head = csgrs::mesh::Mesh::<()>::cylinder(0.1, 0.2, 16, None)
-    .translate(0.0, 1.0, 0.0);
+  let mut part = Part::new_cube(10);
+  part.make_cut(Vec3::new(0.0, 9.0, 0.0));
+  part.make_cut(Vec3::new(1.0, 9.0, 0.0));
+  part.make_cut(Vec3::new(0.0, 8.0, 0.0));
+  part.make_cut(Vec3::new(0.0, 7.0, 0.0));
+  part.make_cut(Vec3::new(0.0, 9.0, 1.0));
+  part.make_cut(Vec3::new(0.0, 9.0, 2.0));
+  part.make_cut(Vec3::new(0.0, 9.0, 3.0));
 
-  // Create two shapes:
-  let cube = csgrs::mesh::Mesh::<()>::cuboid(2.0, 5.0, 2.0, None); // 2×2×2 cube at origin, no metadata
-  let mut result = cube;
-
-  for _ in 0..5 {
-    cut_head = cut_head.translate(0.0, 0.0, -0.1);
-    for i in 0..21 {
-      let x = i as f64 * 0.1;
-      let cut = cut_head.translate(x, 0.0, 0.0).rotate(90.0, 0.0, 0.0);
-      result = result.difference(&cut);
+  let size_unit = 0.3;
+  let mesh = meshes.add(Cuboid::new(size_unit, size_unit, size_unit));
+  for (i, bool) in part.stock().iter().enumerate() {
+    if bool {
+      let idx = part.idx_to_pos(i);
+      commands.spawn((
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(materials.add(Color::from(css::RED))),
+        Transform::from_translation(idx * size_unit),
+      ));
     }
   }
-
-  result.renormalize();
-
-  fs::write("out.obj", result.to_obj("object"));
-
-  let mesh = result.to_bevy_mesh();
-  let center = result.bounding_box().center();
-
-  commands.spawn((
-    Mesh3d(meshes.add(mesh)),
-    MeshMaterial3d(materials.add(Color::from(css::RED))),
-    Transform::default()
-      .with_rotation(Quat::from_euler(
-        EulerRot::YXZ,
-        180.0_f32.to_radians(),
-        180.0_f32.to_radians(),
-        0.0,
-      ))
-      .with_translation(Vec3::new(
-        center.x as f32,
-        center.y as f32,
-        -center.z as f32,
-      )),
-  ));
 }
 
 fn orbit(

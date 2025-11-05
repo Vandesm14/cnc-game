@@ -1857,6 +1857,7 @@ name = "cnc-game"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "bit-vec",
  "csgrs",
 ]
 
