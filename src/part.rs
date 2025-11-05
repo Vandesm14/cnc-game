@@ -52,7 +52,11 @@ impl Part {
 
   pub fn stock_outline(&self) -> BitVec {
     let mut clone = self.stock.clone();
-    for i in 0..self.stock.len() {
+    for (i, b) in self.stock.iter().enumerate() {
+      if !b {
+        continue;
+      }
+
       let pos = self.idx_to_pos(i as i32);
 
       let top = self.pos_to_idx(pos + IVec3::new(0, 1, 0));
