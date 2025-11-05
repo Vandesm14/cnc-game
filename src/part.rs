@@ -124,6 +124,101 @@ impl Part {
       }
     }
 
-    lines
+    let mut planes = Vec::new();
+
+    // For each Y level, merge lines along the Z axis
+    for y in 0..=self.dimensions.y {
+      // Group lines by their X extent (position and size)
+      // We'll process each unique X configuration separately
+      let mut x_configs: Vec<(f32, f32)> = lines
+        .iter()
+        .filter(|(origin, _)| origin.y == y as f32)
+        .map(|(origin, size)| (origin.x, size.x))
+        .collect();
+      x_configs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+      x_configs.dedup();
+
+      // For each unique X configuration, do RLE along Z
+      for (x_pos, x_size) in x_configs {
+        let mut last = false;
+        let mut last_pos = Vec3::default();
+
+        for z in 0..=self.dimensions.z {
+          // Check if a line exists at this Z level with the same X config
+          let line_exists = lines.iter().any(|(origin, size)| {
+            origin.y == y as f32
+              && origin.z == z as f32
+              && origin.x == x_pos
+              && size.x == x_size
+          });
+
+          if !last && line_exists {
+            // Start of a run
+            last = line_exists;
+            last_pos = Vec3::new(x_pos, y as f32, z as f32);
+          } else if !line_exists && last {
+            // End of a run - create a plane
+            let start = last_pos;
+            let end = Vec3::new(x_pos, y as f32, z as f32);
+
+            let distance = end - start;
+            let origin = start + distance * 0.5;
+            let size = Vec3::new(x_size, 1.0, distance.z);
+            planes.push((origin, size));
+
+            last = line_exists;
+            last_pos = Vec3::new(x_pos, y as f32, z as f32);
+          }
+        }
+      }
+    }
+
+    // Final step: merge planes along the Y axis
+    let mut volumes = Vec::new();
+
+    // Group planes by their X and Z extent (position and size)
+    let mut xz_configs: Vec<(f32, f32, f32, f32)> = planes
+      .iter()
+      .map(|(origin, size)| (origin.x, size.x, origin.z, size.z))
+      .collect();
+    xz_configs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    xz_configs.dedup();
+
+    // For each unique X-Z configuration, do RLE along Y
+    for (x_pos, x_size, z_pos, z_size) in xz_configs {
+      let mut last = false;
+      let mut last_pos = Vec3::default();
+
+      for y in 0..=self.dimensions.y {
+        // Check if a plane exists at this Y level with the same X-Z config
+        let plane_exists = planes.iter().any(|(origin, size)| {
+          origin.x == x_pos
+            && size.x == x_size
+            && origin.z == z_pos
+            && size.z == z_size
+            && origin.y == y as f32
+        });
+
+        if !last && plane_exists {
+          // Start of a run
+          last = plane_exists;
+          last_pos = Vec3::new(x_pos, y as f32, z_pos);
+        } else if !plane_exists && last {
+          // End of a run - create a volume
+          let start = last_pos;
+          let end = Vec3::new(x_pos, y as f32, z_pos);
+
+          let distance = end - start;
+          let origin = start + distance * 0.5;
+          let size = Vec3::new(x_size, distance.y, z_size);
+          volumes.push((origin, size));
+
+          last = plane_exists;
+          last_pos = Vec3::new(x_pos, y as f32, z_pos);
+        }
+      }
+    }
+
+    volumes
   }
 }

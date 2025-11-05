@@ -2,6 +2,7 @@ use bevy::{
   color::palettes::css,
   dev_tools::fps_overlay::FpsOverlayPlugin,
   input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+  log::tracing,
   math::Vec3,
   prelude::*,
 };
@@ -82,7 +83,7 @@ fn setup(
     Transform::from_xyz(0.0, 5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
   ));
 
-  let part_height: i32 = 100;
+  let part_height: i32 = 300;
   let mut part = Part::new_cube(part_height as u32);
   part.make_cut(IVec3::new(0, part_height - 1, 0));
   part.make_cut(IVec3::new(1, part_height - 1, 0));
@@ -97,6 +98,7 @@ fn setup(
   let center_offset = part.dimensions().as_vec3() * 0.5;
   let size_unit = 3.0 / part_height as f32;
   let material = materials.add(Color::from(css::RED));
+  tracing::info!("Meshing...");
   for (origin, size) in part.linear_mesher() {
     commands.spawn((
       Mesh3d(meshes.add(Cuboid::new(
@@ -108,6 +110,8 @@ fn setup(
       Transform::from_translation((origin - center_offset) * size_unit),
     ));
   }
+
+  tracing::info!("Done.");
 }
 
 fn orbit(
