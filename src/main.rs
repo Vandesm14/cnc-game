@@ -40,11 +40,11 @@ fn main() {
   App::new()
     .init_resource::<CameraSettings>()
     .add_plugins(DefaultPlugins)
-    .add_plugins(bevy::pbr::wireframe::WireframePlugin::default())
-    .insert_resource(bevy::pbr::wireframe::WireframeConfig {
-      global: true,
-      default_color: Color::WHITE,
-    })
+    // .add_plugins(bevy::pbr::wireframe::WireframePlugin::default())
+    // .insert_resource(bevy::pbr::wireframe::WireframeConfig {
+    //   global: true,
+    //   default_color: Color::WHITE,
+    // })
     .add_plugins(FpsOverlayPlugin::default())
     .add_systems(Startup, setup)
     .add_systems(Update, orbit)
@@ -85,17 +85,32 @@ fn setup(
 
   let part_height: i32 = 300;
   let mut part = Part::new_cube(part_height as u32);
-  part.make_cut(IVec3::new(0, part_height - 1, 0));
-  part.make_cut(IVec3::new(1, part_height - 1, 0));
-  part.make_cut(IVec3::new(0, part_height - 2, 0));
-  part.make_cut(IVec3::new(0, part_height - 3, 0));
-  part.make_cut(IVec3::new(0, part_height - 1, 1));
-  part.make_cut(IVec3::new(0, part_height - 1, 2));
-  part.make_cut(IVec3::new(0, part_height - 1, 3));
-  part.make_cut(IVec3::new(3, part_height - 1, 0));
-  part.make_cut(IVec3::new(5, part_height - 1, 0));
+  // part.make_cut(IVec3::new(0, part_height - 1, 0));
+  // part.make_cut(IVec3::new(1, part_height - 1, 0));
+  // part.make_cut(IVec3::new(0, part_height - 2, 0));
+  // part.make_cut(IVec3::new(0, part_height - 3, 0));
+  // part.make_cut(IVec3::new(0, part_height - 1, 1));
+  // part.make_cut(IVec3::new(0, part_height - 1, 2));
+  // part.make_cut(IVec3::new(0, part_height - 1, 3));
+  // part.make_cut(IVec3::new(3, part_height - 1, 0));
+  // part.make_cut(IVec3::new(5, part_height - 1, 0));
 
-  let center_offset = part.dimensions().as_vec3() * 0.5;
+  let part_center = part.dimensions().as_vec3() * 0.5;
+  let tool_distance = (part_height as f32 * 0.3).powf(2.0);
+
+  for y in 0..part_height {
+    let tool_center =
+      Vec3::new(part_center.x, part_height as f32 - 1.0, part_center.z);
+    for x in 0..part.dimensions().x {
+      for z in 0..part.dimensions().z {
+        let pos = IVec3::new(x as i32, tool_center.y as i32 - y, z as i32);
+        if tool_center.distance_squared(pos.as_vec3()) < tool_distance {
+          part.make_cut(pos);
+        }
+      }
+    }
+  }
+
   let size_unit = 3.0 / part_height as f32;
   let material = materials.add(Color::from(css::RED));
   tracing::info!("Meshing...");
@@ -107,7 +122,7 @@ fn setup(
         size.z * size_unit,
       ))),
       MeshMaterial3d(material.clone()),
-      Transform::from_translation((origin - center_offset) * size_unit),
+      Transform::from_translation((origin - part_center) * size_unit),
     ));
   }
 
