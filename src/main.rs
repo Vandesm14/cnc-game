@@ -1,7 +1,7 @@
 use bevy::math::Vec3;
 use cnc_game::part::Part;
 
-use std::{f32::consts::FRAC_PI_2, fs, ops::Range};
+use std::{f32::consts::FRAC_PI_2, ops::Range};
 
 use bevy::{
   color::palettes::css,
@@ -39,6 +39,11 @@ fn main() {
   App::new()
     .init_resource::<CameraSettings>()
     .add_plugins(DefaultPlugins)
+    // .add_plugins(bevy::pbr::wireframe::WireframePlugin::default())
+    // .insert_resource(bevy::pbr::wireframe::WireframeConfig {
+    //   global: true,
+    //   default_color: Color::WHITE,
+    // })
     .add_systems(Startup, setup)
     .add_systems(Update, orbit)
     .run();
@@ -76,24 +81,25 @@ fn setup(
     Transform::from_xyz(0.0, 5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
   ));
 
-  let mut part = Part::new_cube(10);
-  part.make_cut(Vec3::new(0.0, 9.0, 0.0));
-  part.make_cut(Vec3::new(1.0, 9.0, 0.0));
-  part.make_cut(Vec3::new(0.0, 8.0, 0.0));
-  part.make_cut(Vec3::new(0.0, 7.0, 0.0));
-  part.make_cut(Vec3::new(0.0, 9.0, 1.0));
-  part.make_cut(Vec3::new(0.0, 9.0, 2.0));
-  part.make_cut(Vec3::new(0.0, 9.0, 3.0));
+  let part_height: i32 = 100;
+  let mut part = Part::new_cube(part_height as u32);
+  part.make_cut(IVec3::new(0, part_height - 1, 0));
+  part.make_cut(IVec3::new(1, part_height - 1, 0));
+  part.make_cut(IVec3::new(0, part_height - 2, 0));
+  part.make_cut(IVec3::new(0, part_height - 3, 0));
+  part.make_cut(IVec3::new(0, part_height - 1, 1));
+  part.make_cut(IVec3::new(0, part_height - 1, 2));
+  part.make_cut(IVec3::new(0, part_height - 1, 3));
 
-  let size_unit = 0.3;
+  let size_unit = 0.03;
   let mesh = meshes.add(Cuboid::new(size_unit, size_unit, size_unit));
-  for (i, bool) in part.stock().iter().enumerate() {
+  for (i, bool) in part.stock_outline().iter().enumerate() {
     if bool {
-      let idx = part.idx_to_pos(i);
+      let idx = part.idx_to_pos(i as i32);
       commands.spawn((
         Mesh3d(mesh.clone()),
         MeshMaterial3d(materials.add(Color::from(css::RED))),
-        Transform::from_translation(idx * size_unit),
+        Transform::from_translation(idx.as_vec3() * size_unit),
       ));
     }
   }
