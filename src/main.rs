@@ -1,13 +1,13 @@
-use bevy::{dev_tools::fps_overlay::FpsOverlayPlugin, math::Vec3};
+use bevy::{
+  color::palettes::css,
+  dev_tools::fps_overlay::FpsOverlayPlugin,
+  input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+  math::Vec3,
+  prelude::*,
+};
 use cnc_game::part::Part;
 
 use std::{f32::consts::FRAC_PI_2, ops::Range};
-
-use bevy::{
-  color::palettes::css,
-  input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
-  prelude::*,
-};
 
 #[derive(Debug, Resource)]
 struct CameraSettings {
@@ -39,11 +39,11 @@ fn main() {
   App::new()
     .init_resource::<CameraSettings>()
     .add_plugins(DefaultPlugins)
-    // .add_plugins(bevy::pbr::wireframe::WireframePlugin::default())
-    // .insert_resource(bevy::pbr::wireframe::WireframeConfig {
-    //   global: true,
-    //   default_color: Color::WHITE,
-    // })
+    .add_plugins(bevy::pbr::wireframe::WireframePlugin::default())
+    .insert_resource(bevy::pbr::wireframe::WireframeConfig {
+      global: true,
+      default_color: Color::WHITE,
+    })
     .add_plugins(FpsOverlayPlugin::default())
     .add_systems(Startup, setup)
     .add_systems(Update, orbit)
@@ -91,18 +91,22 @@ fn setup(
   part.make_cut(IVec3::new(0, part_height - 1, 1));
   part.make_cut(IVec3::new(0, part_height - 1, 2));
   part.make_cut(IVec3::new(0, part_height - 1, 3));
+  part.make_cut(IVec3::new(3, part_height - 1, 0));
+  part.make_cut(IVec3::new(5, part_height - 1, 0));
 
-  let size_unit = 0.03;
-  let mesh = meshes.add(Cuboid::new(size_unit, size_unit, size_unit));
-  for (i, bool) in part.stock_outline().iter().enumerate() {
-    if bool {
-      let idx = part.idx_to_pos(i as i32);
-      commands.spawn((
-        Mesh3d(mesh.clone()),
-        MeshMaterial3d(materials.add(Color::from(css::RED))),
-        Transform::from_translation(idx.as_vec3() * size_unit),
-      ));
-    }
+  let center_offset = part.dimensions().as_vec3() * 0.5;
+  let size_unit = 3.0 / part_height as f32;
+  let material = materials.add(Color::from(css::RED));
+  for (origin, size) in part.linear_mesher() {
+    commands.spawn((
+      Mesh3d(meshes.add(Cuboid::new(
+        size.x * size_unit,
+        size.y * size_unit,
+        size.z * size_unit,
+      ))),
+      MeshMaterial3d(material.clone()),
+      Transform::from_translation((origin - center_offset) * size_unit),
+    ));
   }
 }
 

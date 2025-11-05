@@ -1,4 +1,4 @@
-use bevy::math::{IVec3, UVec3};
+use bevy::math::{IVec3, UVec3, Vec3};
 use bit_vec::BitVec;
 
 pub struct Part {
@@ -50,6 +50,10 @@ impl Part {
     &self.stock
   }
 
+  pub fn dimensions(&self) -> UVec3 {
+    self.dimensions
+  }
+
   pub fn stock_outline(&self) -> BitVec {
     let mut clone = self.stock.clone();
     for (i, b) in self.stock.iter().enumerate() {
@@ -85,5 +89,41 @@ impl Part {
     }
 
     clone
+  }
+
+  pub fn linear_mesher(&self) -> Vec<(Vec3, Vec3)> {
+    let mut lines = Vec::new();
+    let mut last_pos = IVec3::default();
+
+    for z in 0..=self.dimensions.z {
+      for y in 0..=self.dimensions.y {
+        let mut last = false;
+
+        for x in 0..=self.dimensions.x {
+          let pos = IVec3::new(x as i32, y as i32, z as i32);
+
+          let b = self
+            .pos_to_idx(pos)
+            .is_some_and(|x| self.stock.get(x as usize).unwrap_or_default());
+          if !last && b {
+            last = b;
+            last_pos = pos;
+          } else if !b && last {
+            let start = last_pos.as_vec3();
+            let end = (pos).as_vec3();
+
+            let distance = end - start;
+            let origin = start + distance * 0.5;
+            let size = Vec3::new(distance.x, 1.0, 1.0);
+            lines.push((origin, size));
+
+            last = b;
+            last_pos = pos;
+          }
+        }
+      }
+    }
+
+    lines
   }
 }
